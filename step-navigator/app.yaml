@@ -1,0 +1,6 @@
+name: Step Navigator
+description: "Neural step counter + behavior-cloned walking directions from a foot-mounted MPU-6050"
+ports: []
+bricks:
+- arduino:web_ui
+icon: 👣
