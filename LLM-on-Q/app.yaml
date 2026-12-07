@@ -1,0 +1,6 @@
+name: LLM on Q
+description: Send English commands over MQTT; a small language model running on the board turns them into skills.
+icon: 🗣️
+ports: []
+bricks:
+- lego: {}

@@ -1,0 +1,7 @@
+profiles:
+  default:
+    platforms:
+      - platform: arduino:zephyr
+    libraries:
+      - dependency: ArduinoGraphics (1.1.4)
+default_profile: default
