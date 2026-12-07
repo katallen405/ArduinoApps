@@ -2,3 +2,6 @@
 __pycache__/
 *.pyc
 .DS_Store
+
+# Your board's own settings (created from board_secrets.example.py); never commit
+board_secrets.py
