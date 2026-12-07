@@ -31,6 +31,7 @@ from skill_api import Cancelled, hw  # noqa: E402
 
 SKILLS_DIR = Path(os.environ.get("SKILLS_DIR", HERE.parent / "skills"))
 T_CMD, T_STOP, T_STATUS, T_ONLINE = "q/cmd", "q/stop", "q/status", "q/online"
+T_IP = "q/ip"        # retained: the board's address, so `mosquitto_sub -t q/ip` shows where to connect
 MAX_TOKENS = 80
 
 
@@ -65,7 +66,8 @@ class Agent:
         print(f"[agent] {len(self.reg)} skills: {', '.join(self.reg)}", flush=True)
         self.q, self.epoch, self.lock = queue.Queue(), 0, threading.Lock()
         self.stop_flag = False
-        self.llm = f"http://{find_host(8080, os.environ.get('LLM_HOST'))}:8080"
+        self.ip = os.environ.get("HOST_IP", "").strip()     # the board's address on the network (App Lab sets it)
+        self.llm =f"http://{find_host(8080, os.environ.get('LLM_HOST'))}:8080"
         host = find_host(1883, os.environ.get("MQTT_HOST"))
         print(f"[agent] LLM {self.llm}   MQTT {host}:1883", flush=True)
         try:
@@ -81,12 +83,33 @@ class Agent:
         hw.on_note = lambda m: self.status("running", msg=m, quiet=True)
         hw.on_reply = self.set_reply
         self.q.put((self.epoch, "__warmup__"))
+        threading.Thread(target=self.show_address, daemon=True).start()
 
     # ---------------------------------------------------------------- MQTT
     def on_connect(self, c, u, flags, rc):
         print(f"[mqtt] connected rc={rc}", flush=True)
         c.subscribe([(T_CMD, 0), (T_STOP, 0)])
         c.publish(T_ONLINE, "1", retain=True)
+        if self.ip:
+            c.publish(T_IP, self.ip, retain=True)
+
+    def show_address(self):
+        """Scroll the board's address across the LED matrix at startup (3 passes), like Step Navigator.
+        The address changes on networks without static IPs, so it is also printed and published on q/ip."""
+        try:
+            if not self.ip:
+                print("[agent] board address unknown (no HOST_IP)", flush=True)
+                return
+            print(f"[agent] connect to {self.ip}  (MQTT port 1883)", flush=True)
+            if not hw.bridge:
+                return
+            time.sleep(5)                      # let the sketch finish starting
+            for _ in range(3):
+                hw.scroll(self.ip, delay=0.05)
+        except Cancelled:
+            pass                               # a command arrived: stop scrolling
+        except Exception as e:                 # never let the display break the app
+            print(f"[agent] could not show address: {e!r}", flush=True)
 
     def on_message(self, c, u, msg):
         text = msg.payload.decode(errors="replace").strip()

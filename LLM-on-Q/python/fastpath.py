@@ -11,6 +11,9 @@ _SCROLL = re.compile(
     r"^\s*scroll\s+(.+?)(?:\s+(?:on|onto|in|across|along)\s+(?:the\s+)?(?:led\s+)?(?:matrix|display|screen))?\s*[.!]?\s*$", re.I)
 
 
+_IP = re.compile(r"\b(?:ip(?:\s+address)?|network address|board address)\b", re.I)   # "scroll your IP", "what is your IP address"
+
+
 _TIME = re.compile(r"\b(what('?s| is)? the time|what time is it|current time|time now|tell me the time)\b", re.I)
 
 
@@ -42,6 +45,8 @@ def is_repeat(text):
 
 def match(text):
     """-> list of step lines, or None if the LLM is needed."""
+    if _IP.search(text):          # before the scroll rule, which would scroll the words "your IP" literally
+        return ["show_ip"]
     if _TIME.search(text):
         return ["get_time"]
     if _WEATHER.search(text):
