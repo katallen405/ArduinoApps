@@ -163,10 +163,13 @@ def lego_spin(direction: Literal["clockwise", "counterclockwise"], rotations: fl
     """Spin the single LEGO motor a number of full turns."""
     rotations = hw.clamp(rotations, 0.1, 20)
     _run("SingleMotor", f"spin {direction} {rotations:g} turns", "run_for_degrees",
-         int(360 * rotations), clockwise=(direction == "clockwise"), speed=SPEED, timeout=10 + 3 * rotations)
+         int(360 * rotations), clockwise=(direction == "clockwise"), speed=_spin_speed, timeout=10 + 3 * rotations)
 
 
 MAX_CONTINUOUS_SECONDS = 600   # safety cap: even if a stop is missed, the motor does not run forever
+SPEED_STEP = 20                # how much "spin faster / slower" changes the single motor's speed (percent)
+_spin_speed = SPEED            # the single motor's current speed; changed by lego_spin_speed
+_spin_direction = "clockwise"  # direction of the last nonstop spin, reused by lego_spin_speed
 
 
 @skill(examples=[
@@ -176,6 +179,26 @@ MAX_CONTINUOUS_SECONDS = 600   # safety cap: even if a stop is missed, the motor
 ])
 def lego_spin_continuously(direction: Literal["clockwise", "counterclockwise"]):
     """Run the single LEGO motor nonstop until the user says stop."""
+    _spin_nonstop(direction)
+
+
+@skill(examples=[
+    'spin the LEGO motor faster -> lego_spin_speed change=faster',
+    'make the LEGO motor go faster -> lego_spin_speed change=faster',
+    'spin the LEGO motor slower -> lego_spin_speed change=slower',
+])
+def lego_spin_speed(change: Literal["faster", "slower"]):
+    """Make the single LEGO motor spin faster or slower, and keep it spinning nonstop until the user says stop."""
+    global _spin_speed
+    _spin_speed = int(hw.clamp(_spin_speed + (SPEED_STEP if change == "faster" else -SPEED_STEP), 10, 100))
+    hw.note(f"LEGO: single motor speed is now {_spin_speed}%")
+    _spin_nonstop(_spin_direction)      # this new command stopped any earlier spin, so restart at the new speed
+
+
+def _spin_nonstop(direction):
+    """Start the single motor and hold until the user says stop (or the safety cap runs out)."""
+    global _spin_direction
+    _spin_direction = direction
     try:
         dev = _device("SingleMotor")
     except LegoUnavailable as e:
@@ -185,9 +208,9 @@ def lego_spin_continuously(direction: Literal["clockwise", "counterclockwise"]):
         else:
             hw.say(str(e), matrix="")
         return
-    hw.note(f"LEGO: spinning {direction} until stop (max {MAX_CONTINUOUS_SECONDS} s)")
+    hw.note(f"LEGO: spinning {direction} at {_spin_speed}% until stop (max {MAX_CONTINUOUS_SECONDS} s)")
     try:
-        dev.run(speed=SPEED, clockwise=(direction == "clockwise"))
+        dev.run(speed=_spin_speed, clockwise=(direction == "clockwise"))
         end = time.time() + MAX_CONTINUOUS_SECONDS
         while time.time() < end:
             hw.check()                  # raises Cancelled the moment the user says stop
